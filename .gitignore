@@ -1,0 +1,36 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# Environments
+.env
+.venv
+env/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Model checkpoints (use HuggingFace Hub)
+trigger_detection/prediction/bertlike/models/
+trigger_detection/prediction/t5/models/
+checkpoint-*/
+
+# Output directories
+out/
+
+# External datasets (download separately)
+external/

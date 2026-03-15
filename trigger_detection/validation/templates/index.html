@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Trigger Verification</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #1a1a2e; color: #eee;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100vh;
+}
+.container {
+    max-width: 720px; width: 100%; padding: 2rem;
+}
+.header {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 1.5rem; font-size: 0.9rem; color: #888;
+}
+.topic-badge {
+    background: #2d2d4a; padding: 0.25rem 0.75rem;
+    border-radius: 1rem; font-size: 0.8rem;
+}
+.entity-label {
+    font-size: 1.1rem; color: #aac; margin-bottom: 0.75rem;
+}
+.entity-name { color: #7bf; font-weight: 600; }
+.changes-table {
+    background: #16213e; border-radius: 0.5rem;
+    padding: 0.75rem 1rem; margin-bottom: 1.5rem;
+    font-family: "Fira Code", "Consolas", monospace; font-size: 0.85rem;
+}
+.change-row {
+    display: grid; grid-template-columns: 1fr 1fr 0.5fr 1fr;
+    gap: 0.5rem; padding: 0.25rem 0;
+    border-bottom: 1px solid #1a1a3a;
+}
+.change-row:last-child { border-bottom: none; }
+.attr { color: #8899aa; }
+.before { color: #e88; }
+.arrow { color: #666; text-align: center; }
+.after { color: #8e8; }
+
+.sentence-area {
+    background: #0f3460; border-radius: 0.5rem;
+    padding: 1.25rem; margin-bottom: 1.5rem;
+    line-height: 2.2; text-align: center;
+}
+.token {
+    display: inline-block; padding: 0.3rem 0.6rem;
+    margin: 0.15rem; border-radius: 0.3rem;
+    cursor: pointer; transition: all 0.15s;
+    font-size: 1.1rem; user-select: none;
+    border: 2px solid transparent;
+}
+.token:hover { background: #1a5a9a; border-color: #4a8acc; }
+.token.silver {
+    background: #1b5e20; color: #a5d6a7;
+    border-color: #4caf50; font-weight: 600;
+}
+.token.selected {
+    background: #e65100; color: #fff;
+    border-color: #ff9800; font-weight: 600;
+}
+.token.punct { cursor: default; padding: 0.3rem 0.1rem; margin: 0; border: none; }
+.token.punct:hover { background: transparent; border: none; }
+
+.controls {
+    display: flex; justify-content: center; gap: 2rem;
+    margin-bottom: 1rem; font-size: 0.85rem; color: #888;
+}
+.key {
+    display: inline-block; background: #333;
+    padding: 0.15rem 0.5rem; border-radius: 0.25rem;
+    font-family: monospace; color: #ddd; font-weight: 600;
+    border: 1px solid #555; min-width: 1.5rem; text-align: center;
+}
+
+.progress-bar {
+    background: #2d2d4a; border-radius: 0.5rem;
+    height: 0.4rem; overflow: hidden; margin-bottom: 0.5rem;
+}
+.progress-fill {
+    height: 100%; background: #4a9; border-radius: 0.5rem;
+    transition: width 0.3s;
+}
+.progress-text {
+    text-align: center; font-size: 0.8rem; color: #666;
+}
+
+.status {
+    text-align: center; font-size: 0.8rem; color: #555;
+    margin-top: 0.5rem;
+}
+.flash {
+    position: fixed; top: 1rem; right: 1rem;
+    padding: 0.5rem 1rem; border-radius: 0.5rem;
+    font-size: 0.85rem; opacity: 0; transition: opacity 0.3s;
+    pointer-events: none;
+}
+.flash.confirm { background: #2a6a3a; color: #cfc; }
+.flash.trash { background: #6a2a2a; color: #fcc; }
+.flash.show { opacity: 1; }
+
+.done-screen {
+    text-align: center; padding: 3rem;
+}
+.done-screen h2 { color: #4a9; margin-bottom: 1rem; }
+</style>
+</head>
+<body>
+
+<div class="container" id="app">
+    <div class="header">
+        <span id="counter">- / -</span>
+        <span class="topic-badge" id="topic">-</span>
+    </div>
+
+    <div class="entity-label">
+        What happens to: <span class="entity-name" id="entity">-</span>
+    </div>
+
+    <div class="changes-table" id="changes"></div>
+
+    <div class="sentence-area" id="tokens"></div>
+
+    <div class="controls">
+        <span><span class="key">F</span> confirm</span>
+        <span><span class="key">X</span> trash</span>
+        <span><span class="key">D</span><span class="key">G</span> navigate</span>
+    </div>
+
+    <div class="progress-bar"><div class="progress-fill" id="progress"></div></div>
+    <div class="progress-text" id="progress-text">-</div>
+    <div class="status" id="status">loading...</div>
+</div>
+
+<div class="flash confirm" id="flash-confirm">confirmed</div>
+<div class="flash trash" id="flash-trash">trashed</div>
+
+<script>
+let units = [];
+let annotations = {};
+let currentIdx = 0;
+let unitStartTime = 0;
+let annotatorId = new URLSearchParams(window.location.search).get("annotator") || "A";
+
+async function init() {
+    document.getElementById("status").textContent = `annotator: ${annotatorId}`;
+
+    const dataResp = await fetch("/api/data");
+    units = await dataResp.json();
+
+    const annResp = await fetch(`/api/annotations/${annotatorId}`);
+    const annData = await annResp.json();
+    annotations = annData.annotations || {};
+
+    // Resume from first unannotated unit
+    for (let i = 0; i < units.length; i++) {
+        if (!annotations[String(units[i].unit_id)]) {
+            currentIdx = i;
+            break;
+        }
+    }
+
+    render();
+}
+
+function render() {
+    if (currentIdx >= units.length) {
+        showDone();
+        return;
+    }
+
+    const unit = units[currentIdx];
+    const ann = annotations[String(unit.unit_id)];
+
+    document.getElementById("counter").textContent =
+        `${currentIdx + 1} / ${units.length}`;
+    document.getElementById("topic").textContent = unit.topic;
+    document.getElementById("entity").textContent = unit.entity;
+
+    // Changes table
+    let changesHtml = "";
+    for (const c of unit.changes) {
+        changesHtml += `<div class="change-row">
+            <span class="attr">${esc(c.attribute)}</span>
+            <span class="before">${esc(c.before)}</span>
+            <span class="arrow">&rarr;</span>
+            <span class="after">${esc(c.after)}</span>
+        </div>`;
+    }
+    document.getElementById("changes").innerHTML = changesHtml;
+
+    // Tokens
+    const selectedTokens = ann
+        ? new Set(ann.selected_tokens)
+        : new Set(unit.silver_token_indices);
+    const isTrashed = ann && ann.action === "trash";
+
+    let tokensHtml = "";
+    for (let i = 0; i < unit.tokens.length; i++) {
+        const t = unit.tokens[i];
+        const isPunct = /^[^\w]+$/.test(t.text);
+        let cls = "token";
+        if (isPunct) cls += " punct";
+        else if (isTrashed) cls += "";
+        else if (ann && ann.changed && selectedTokens.has(i)) cls += " selected";
+        else if (!ann && selectedTokens.has(i)) cls += " silver";
+        else if (ann && !ann.changed && selectedTokens.has(i)) cls += " silver";
+        tokensHtml += `<span class="${cls}" data-idx="${i}">${esc(t.text)}</span> `;
+    }
+    document.getElementById("tokens").innerHTML = tokensHtml;
+
+    // Attach click handlers
+    document.querySelectorAll(".token:not(.punct)").forEach(el => {
+        el.addEventListener("click", () => toggleToken(parseInt(el.dataset.idx)));
+    });
+
+    // Progress
+    const done = Object.keys(annotations).length;
+    const pct = (done / units.length * 100).toFixed(0);
+    document.getElementById("progress").style.width = `${pct}%`;
+    document.getElementById("progress-text").textContent =
+        `${done} / ${units.length} annotated (${pct}%)`;
+
+    unitStartTime = Date.now();
+}
+
+// Track currently selected tokens (working state)
+function getSelectedTokens() {
+    const selected = new Set();
+    document.querySelectorAll(".token.silver, .token.selected").forEach(el => {
+        selected.add(parseInt(el.dataset.idx));
+    });
+    return selected;
+}
+
+function toggleToken(idx) {
+    const el = document.querySelector(`.token[data-idx="${idx}"]`);
+    if (el.classList.contains("silver")) {
+        el.classList.remove("silver");
+    } else if (el.classList.contains("selected")) {
+        el.classList.remove("selected");
+    } else {
+        el.classList.add("selected");
+    }
+}
+
+function buildSpan(tokenIndices) {
+    if (tokenIndices.length === 0) return null;
+    const unit = units[currentIdx];
+    const sorted = [...tokenIndices].sort((a, b) => a - b);
+    const first = unit.tokens[sorted[0]];
+    const last = unit.tokens[sorted[sorted.length - 1]];
+    const text = unit.sentence.substring(first.start, last.end);
+    return { start: first.start, end: last.end, text };
+}
+
+async function saveAnnotation(action) {
+    const unit = units[currentIdx];
+    const timeMs = Date.now() - unitStartTime;
+    let selectedTokens, selectedSpan, changed;
+
+    if (action === "trash") {
+        selectedTokens = [];
+        selectedSpan = null;
+        changed = false;
+    } else {
+        const sel = getSelectedTokens();
+        selectedTokens = [...sel].sort((a, b) => a - b);
+        selectedSpan = buildSpan(selectedTokens);
+        const silverSet = new Set(unit.silver_token_indices);
+        changed = selectedTokens.length !== silverSet.size ||
+            !selectedTokens.every(t => silverSet.has(t));
+    }
+
+    const payload = {
+        annotator_id: annotatorId,
+        unit_id: unit.unit_id,
+        action,
+        selected_tokens: selectedTokens,
+        selected_span: selectedSpan,
+        changed,
+        time_ms: timeMs,
+    };
+
+    annotations[String(unit.unit_id)] = payload;
+
+    await fetch("/api/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+    });
+
+    flash(action);
+    currentIdx++;
+    render();
+}
+
+function flash(type) {
+    const el = document.getElementById(
+        type === "trash" ? "flash-trash" : "flash-confirm"
+    );
+    el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 500);
+}
+
+function showDone() {
+    const done = Object.keys(annotations).length;
+    document.getElementById("app").innerHTML = `
+        <div class="done-screen">
+            <h2>Annotation complete</h2>
+            <p>${done} units annotated.</p>
+            <p>Results saved to annotations/annotator_${annotatorId}.json</p>
+        </div>`;
+}
+
+function esc(s) {
+    const d = document.createElement("div");
+    d.textContent = s;
+    return d.innerHTML;
+}
+
+// Keyboard shortcuts
+document.addEventListener("keydown", (e) => {
+    if (currentIdx >= units.length) return;
+    if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        saveAnnotation("confirm");
+    } else if (e.key === "x" || e.key === "X") {
+        e.preventDefault();
+        saveAnnotation("trash");
+    } else if (e.key === "d" || e.key === "D") {
+        e.preventDefault();
+        if (currentIdx > 0) { currentIdx--; render(); }
+    } else if (e.key === "g" || e.key === "G") {
+        e.preventDefault();
+        if (currentIdx < units.length - 1) { currentIdx++; render(); }
+    } else if (e.key === "Escape") {
+        e.preventDefault();
+        document.querySelectorAll(".token.silver, .token.selected").forEach(
+            el => { el.classList.remove("silver", "selected"); }
+        );
+    }
+});
+
+init();
+</script>
+</body>
+</html>

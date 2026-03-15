@@ -1,0 +1,23 @@
+# Core ML libraries
+torch>=2.0.0
+scikit-learn>=1.3.0
+transformers>=4.30.0
+accelerate>=0.20.0
+
+# Remote LLM (for generation pipeline)
+litellm>=1.0.0
+
+# NLP utilities
+sentence-transformers>=2.2.0
+spacy>=3.6.0
+
+# Data handling
+tqdm>=4.65.0
+evaluate>=0.4.0
+
+# Hugging Face integration
+huggingface-hub>=0.16.0
+
+# Validation app
+flask>=2.3.0
+jinja2>=3.1.0

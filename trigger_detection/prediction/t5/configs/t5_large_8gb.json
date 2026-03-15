@@ -1,0 +1,23 @@
+{
+  "model_name": "google/flan-t5-large",
+  "batch_size": 1,
+  "gradient_accumulation_steps": 16,
+  "max_input_length": 256,
+  "max_target_length": 256,
+  "learning_rate": 3e-5,
+  "num_epochs": 2,
+  "warmup_ratio": 0.1,
+  "weight_decay": 0.01,
+  "generation_max_length": 256,
+  "generation_num_beams": 1,
+  "predict_with_generate": true,
+  "save_steps": 1000,
+  "eval_steps": 1000,
+  "logging_steps": 100,
+  "save_total_limit": 2,
+  "evaluation_strategy": "steps",
+  "load_best_model_at_end": true,
+  "metric_for_best_model": "exact_match",
+  "fp16": true,
+  "dataloader_num_workers": 2
+}
